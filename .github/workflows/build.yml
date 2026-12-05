@@ -45,6 +45,19 @@ jobs:
       - name: Import fake signing identity
         run: python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
 
+      - name: Renew fake provisioning profiles
+        shell: bash
+        run: |
+          set -euo pipefail
+          signing_dir="$RUNNER_TEMP/antigram-fake-codesigning"
+          mkdir -p "$signing_dir/profiles"
+          cp -R build-system/fake-codesigning/certs "$signing_dir/certs"
+          python3 build-system/Make/GenerateProfiles.py \
+            --source build-system/fake-codesigning/profiles \
+            --destination "$signing_dir/profiles" \
+            --certs "$signing_dir/certs" \
+            --renew-expiration-days 1000
+
       - name: Build unsigned IPA
         shell: bash
         run: |
@@ -54,7 +67,7 @@ jobs:
             --bazelUserRoot=/private/var/tmp/_bazel_containerhost \
             build \
             --configurationPath=build-system/appstore-configuration.json \
-            --codesigningInformationPath=build-system/fake-codesigning \
+            --codesigningInformationPath="$RUNNER_TEMP/antigram-fake-codesigning" \
             --configuration=release_arm64 \
             --buildNumber="$build_number" \
             --outputBuildArtifactsPath="$RUNNER_TEMP/antigram-artifacts"

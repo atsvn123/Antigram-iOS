@@ -7,6 +7,7 @@ import plistlib
 import argparse
 import subprocess
 import base64
+from datetime import datetime, timedelta, timezone
 
 from BuildEnvironment import run_executable_with_output, check_run_system
 
@@ -97,11 +98,16 @@ def get_certificate_base64_from_p12(p12_path, p12_password=''):
     return base64.b64encode(cert_der).decode('utf-8')
 
 
-def process_provisioning_profile(source, destination, certificate_data, signing_identity, keychain_name):
+def process_provisioning_profile(source, destination, certificate_data, signing_identity, keychain_name, expiration_date=None):
     parsed_plist = run_executable_with_output('security', arguments=['cms', '-D', '-i', source], check_result=True)
     parsed_plist_file = tempfile.mktemp()
     with open(parsed_plist_file, 'w+') as file:
-        file.write(parsed_plist)
+        profile = plistlib.loads(parsed_plist.encode('utf-8'))
+
+        if expiration_date is not None:
+            profile['ExpirationDate'] = expiration_date
+
+        file.write(plistlib.dumps(profile, fmt=plistlib.FMT_XML).decode('utf-8'))
 
     # Remove all existing developer certificates
     while True:
@@ -126,7 +132,7 @@ def process_provisioning_profile(source, destination, certificate_data, signing_
     os.unlink(parsed_plist_file)
 
 
-def generate_provisioning_profiles(source_path, destination_path, certs_path):
+def generate_provisioning_profiles(source_path, destination_path, certs_path, renew_expiration_days=None):
     p12_path = os.path.join(certs_path, 'SelfSigned.p12')
 
     if not os.path.exists(p12_path):
@@ -148,6 +154,11 @@ def generate_provisioning_profiles(source_path, destination_path, certs_path):
 
     print('Using signing identity: {}'.format(signing_identity))
 
+    expiration_date = None
+    if renew_expiration_days is not None:
+        expiration_date = datetime.now(timezone.utc) + timedelta(days=renew_expiration_days)
+        print('Renewing profile expiration dates through {}'.format(expiration_date.isoformat()))
+
     # Setup temporary keychain with the certificate
     keychain_name = setup_temp_keychain(p12_path, p12_password)
 
@@ -160,10 +171,25 @@ def generate_provisioning_profiles(source_path, destination_path, certs_path):
                     destination=os.path.join(destination_path, file_name),
                     certificate_data=certificate_data,
                     signing_identity=signing_identity,
-                    keychain_name=keychain_name
+                    keychain_name=keychain_name,
+                    expiration_date=expiration_date
                 )
         print('Done. Generated {} profiles.'.format(
             len([f for f in os.listdir(destination_path) if f.endswith('.mobileprovision')])
         ))
     finally:
         cleanup_temp_keychain(keychain_name)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(prog='generate-profiles')
+    parser.add_argument('--source', required=True, help='Directory containing source provisioning profiles.')
+    parser.add_argument('--destination', required=True, help='Existing directory for generated profiles.')
+    parser.add_argument('--certs', required=True, help='Directory containing SelfSigned.p12.')
+    parser.add_argument('--renew-expiration-days', type=int, help='Set generated profile expiration to this many days from now.')
+    args = parser.parse_args()
+
+    if args.renew_expiration_days is not None and args.renew_expiration_days <= 0:
+        parser.error('--renew-expiration-days must be positive')
+
+    generate_provisioning_profiles(args.source, args.destination, args.certs, args.renew_expiration_days)
