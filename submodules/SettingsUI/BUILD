@@ -52,6 +52,7 @@ swift_library(
         "//submodules/PasswordSetupUI:PasswordSetupUI",
         "//submodules/PassportUI:PassportUI",
         "//submodules/PasscodeUI:PasscodeUI",
+        "//submodules/AntigramPrivacy:AntigramPrivacy",
         "//submodules/PeerAvatarGalleryUI:PeerAvatarGalleryUI",
         "//submodules/PhoneInputNode:PhoneInputNode",
         "//submodules/PhotoResources:PhotoResources",

@@ -625,6 +625,7 @@ swift_library(
         "//submodules/TelegramUI/Components/Chat/ChatRichTextEditorComposer",
         "//submodules/WalletContext",
         "//submodules/PasscodeCore",
+        "//submodules/AntigramPrivacy:AntigramPrivacy",
         "//submodules/MTProtoRustEngine:MTProtoRustEngine",
     ],
     visibility = [

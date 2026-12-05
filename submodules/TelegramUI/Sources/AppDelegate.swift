@@ -58,6 +58,7 @@ import LiquidGlassShapes
 import MTProtoRustEngine
 import ChatControllerInteraction
 import ChatMediaSend
+import AntigramPrivacy
 
 #if DEBUG
 import AlertComponent
@@ -235,6 +236,11 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     private var statusBarHost: ApplicationStatusBarHost?
     private var dataImportSplash: LegacyDataImportSplash?
     private var memoryUsageOverlayView: UILabel?
+    private var antigramPrivacyController: AntigramPrivacyController?
+    private var antigramPrivacyWindow: UIWindow?
+    private var antigramPrivacyUnlocked = false
+    private var antigramPrivacySnapshotCover: UIView?
+    private var applicationShortcutItemsForAccount: [UIApplicationShortcutItem] = []
     
     private let crashReportPromptDisposable = MetaDisposable()
     private var buildConfig: BuildConfig?
@@ -248,6 +254,39 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     let hasActiveAudioSession = Promise<Bool>(false)
     
     private let sharedContextPromise = Promise<SharedApplicationContext>()
+
+    private var antigramPrivacyEnabled: Bool {
+        return AntigramPrivacyStore.shared.state().isEnabled
+    }
+
+    private var antigramPrivacyLocked: Bool {
+        return self.antigramPrivacyEnabled && !self.antigramPrivacyUnlocked
+    }
+
+    private func presentAntigramPrivacyGateIfNeeded() {
+        guard self.antigramPrivacyLocked, self.antigramPrivacyController == nil, let scene = self.window?.windowScene else {
+            return
+        }
+        let gateWindow = self.antigramPrivacyWindow ?? UIWindow(windowScene: scene)
+        gateWindow.windowLevel = .alert + 1
+        let controller = AntigramPrivacyController()
+        gateWindow.rootViewController = controller
+        controller.completed = { [weak self, weak controller] in
+            guard let self, let controller, self.antigramPrivacyController === controller else { return }
+            self.antigramPrivacyUnlocked = true
+            self.antigramPrivacyController = nil
+            self.window?.makeKey()
+            self.antigramPrivacyWindow?.isHidden = true
+            self.antigramPrivacyWindow = nil
+        }
+        self.antigramPrivacyController = controller
+        self.antigramPrivacyWindow = gateWindow
+        gateWindow.makeKeyAndVisible()
+    }
+
+    private func updateAntigramShortcutItems() {
+        UIApplication.shared.shortcutItems = self.antigramPrivacyEnabled ? nil : self.applicationShortcutItemsForAccount
+    }
 
     private var accountManager: AccountManager<TelegramAccountManagerTypes>?
     private var accountManagerState: AccountManagerState?
@@ -1682,11 +1721,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             }
             |> distinctUntilChanged
             |> deliverOnMainQueue).start(next: { items in
-                if items.isEmpty {
-                    UIApplication.shared.shortcutItems = nil
-                } else {
-                    UIApplication.shared.shortcutItems = items.map({ $0.shortcutItem() })
-                }
+                self.applicationShortcutItemsForAccount = items.map { $0.shortcutItem() }
+                self.updateAntigramShortcutItems()
             }))
         }
         
@@ -1910,6 +1946,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
 
         self.mainWindow?.updateDeviceMetrics()
         self.window?.makeKeyAndVisible()
+        self.presentAntigramPrivacyGateIfNeeded()
 
         for context in connectionOptions.urlContexts {
             let url = context.url
@@ -2134,6 +2171,16 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
 
     func handleWillResignActive() {
+        if self.antigramPrivacyEnabled, let window = self.window {
+            self.antigramPrivacyController?.clearInput()
+            self.window?.endEditing(true)
+            let cover = self.antigramPrivacySnapshotCover ?? UIView(frame: window.bounds)
+            cover.backgroundColor = .systemBackground
+            cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            window.addSubview(cover)
+            self.antigramPrivacySnapshotCover = cover
+            self.updateAntigramShortcutItems()
+        }
         self.isActiveValue = false
         self.isActivePromise.set(false)
         self.clearNotificationsManager?.commitNow()
@@ -2161,6 +2208,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
 
     func handleDidEnterBackground() {
+        self.antigramPrivacyUnlocked = false
+        self.antigramPrivacyController = nil
+        self.presentAntigramPrivacyGateIfNeeded()
         let _ = (self.sharedContextPromise.get()
         |> take(1)
         |> deliverOnMainQueue).start(next: { sharedApplicationContext in
@@ -2209,6 +2259,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
 
     func handleWillEnterForeground() {
+        self.presentAntigramPrivacyGateIfNeeded()
         self.chatReadHold.willEnterForeground()
         
         if self.isActiveValue {
@@ -2254,6 +2305,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         self.maybeCheckForUpdates()
         
         SharedDisplayLinkDriver.shared.updateForegroundState(self.isActiveValue)
+        self.presentAntigramPrivacyGateIfNeeded()
+        self.antigramPrivacySnapshotCover?.removeFromSuperview()
+        self.antigramPrivacySnapshotCover = nil
         
         func cancelWindowPanGestures(view: UIView) {
             if let gestureRecognizers = view.gestureRecognizers {
@@ -2717,6 +2771,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
     
     func handleOpenURL(_ url: URL) {
+        guard !self.antigramPrivacyLocked else {
+            return
+        }
         guard self.openUrlInProgress != url else {
             return
         }
@@ -2883,6 +2940,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
     
     @discardableResult func handleUserActivity(_ userActivity: NSUserActivity) -> Bool {
+        guard !self.antigramPrivacyLocked else {
+            return false
+        }
         if #available(iOS 10.0, *) {
             var startCallContacts: [INPerson]?
             var isVideo = false
@@ -3047,6 +3107,10 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
     
     func handleShortcutItem(_ shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
+        guard !self.antigramPrivacyLocked else {
+            completionHandler(false)
+            return
+        }
         let _ = (self.sharedContextPromise.get()
         |> take(1)
         |> deliverOnMainQueue).start(next: { sharedContext in
@@ -3207,6 +3271,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
 
     private var openUrlInProgress: URL?
     private func openUrlWhenReady(accountId: AccountRecordId? = nil, url: URL, external: Bool = false) {
+        guard !self.antigramPrivacyLocked else {
+            return
+        }
         self.openUrlInProgress = url
         
         let signal = self.sharedContextPromise.get()
@@ -3261,6 +3328,10 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
     
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        guard !self.antigramPrivacyLocked else {
+            completionHandler()
+            return
+        }
         if response.notification.request.content.userInfo[CallUnlockVideoNotificationState.userInfoKey] != nil {
             if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
                 let _ = (self.sharedContextPromise.get()
@@ -3469,6 +3540,10 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     
     @available(iOS 10.0, *)
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        guard !self.antigramPrivacyLocked else {
+            completionHandler([])
+            return
+        }
         if notification.request.content.userInfo[CallUnlockVideoNotificationState.userInfoKey] != nil {
             completionHandler([])
             return
