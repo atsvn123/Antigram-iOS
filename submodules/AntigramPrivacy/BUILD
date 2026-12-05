@@ -12,9 +12,6 @@ swift_library(
         "//submodules/Display:Display",
         "//submodules/PasscodeCore:PasscodeCore",
     ],
-    sdk_frameworks = [
-        "Security",
-    ],
     linkopts = [
         "-framework", "Security",
     ],
