@@ -1047,7 +1047,6 @@ framework_exported_symbols(
         "//submodules/SSignalKit/SwiftSignalKit:SwiftSignalKit",
         "//submodules/Postbox:Postbox",
         "//submodules/TelegramCore:TelegramCore",
-        "//submodules/AntigramPrivacy:AntigramPrivacy",
         "//submodules/TelegramUI/Components/MessageWidget/WidgetRuntimeExtension:WidgetRuntimeExtensionLib",
     ],
     clients = [
