@@ -453,6 +453,7 @@ plist_fragment(
         </dict>
     </array>
     """.format(
+        telegram_bundle_id = telegram_bundle_id,
         telegram_app_specific_url_scheme = telegram_app_specific_url_scheme,
     )
 )
