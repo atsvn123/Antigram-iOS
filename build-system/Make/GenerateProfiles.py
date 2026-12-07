@@ -12,6 +12,30 @@ from datetime import datetime, timedelta, timezone
 from BuildEnvironment import run_executable_with_output, check_run_system
 
 
+def remap_application_identifier(value, old_bundle_id, new_bundle_id):
+    if not isinstance(value, str):
+        return value
+    suffixes = (
+        '.watchkitapp.watchkitextension',
+        '.NotificationContent',
+        '.NotificationService',
+        '.BroadcastUpload',
+        '.SiriIntents',
+        '.WidgetRuntime',
+        '.watchkitapp',
+        '.Widget',
+        '.Share',
+    )
+    for suffix in suffixes:
+        old_identifier = '.' + old_bundle_id + suffix
+        if value.endswith(old_identifier):
+            return value[:-len(old_identifier)] + '.' + new_bundle_id + suffix
+    old_identifier = '.' + old_bundle_id
+    if value.endswith(old_identifier):
+        return value[:-len(old_identifier)] + '.' + new_bundle_id
+    return value
+
+
 def setup_temp_keychain(p12_path, p12_password=''):
     """Create a temporary keychain and import the p12 certificate."""
     keychain_name = 'generate-profiles-temp.keychain'
@@ -98,7 +122,7 @@ def get_certificate_base64_from_p12(p12_path, p12_password=''):
     return base64.b64encode(cert_der).decode('utf-8')
 
 
-def process_provisioning_profile(source, destination, certificate_data, signing_identity, keychain_name, expiration_date=None):
+def process_provisioning_profile(source, destination, certificate_data, signing_identity, keychain_name, expiration_date=None, old_bundle_id=None, new_bundle_id=None):
     parsed_plist = run_executable_with_output('security', arguments=['cms', '-D', '-i', source], check_result=True)
     parsed_plist_file = tempfile.mktemp()
     with open(parsed_plist_file, 'w+') as file:
@@ -106,6 +130,11 @@ def process_provisioning_profile(source, destination, certificate_data, signing_
 
         if expiration_date is not None:
             profile['ExpirationDate'] = expiration_date
+        if old_bundle_id and new_bundle_id:
+            entitlements = profile.get('Entitlements', {})
+            entitlements['application-identifier'] = remap_application_identifier(
+                entitlements.get('application-identifier'), old_bundle_id, new_bundle_id
+            )
 
         file.write(plistlib.dumps(profile, fmt=plistlib.FMT_XML).decode('utf-8'))
 
@@ -132,7 +161,7 @@ def process_provisioning_profile(source, destination, certificate_data, signing_
     os.unlink(parsed_plist_file)
 
 
-def generate_provisioning_profiles(source_path, destination_path, certs_path, renew_expiration_days=None):
+def generate_provisioning_profiles(source_path, destination_path, certs_path, renew_expiration_days=None, old_bundle_id=None, new_bundle_id=None):
     p12_path = os.path.join(certs_path, 'SelfSigned.p12')
 
     if not os.path.exists(p12_path):
@@ -158,6 +187,8 @@ def generate_provisioning_profiles(source_path, destination_path, certs_path, re
     if renew_expiration_days is not None:
         expiration_date = datetime.now(timezone.utc) + timedelta(days=renew_expiration_days)
         print('Renewing profile expiration dates through {}'.format(expiration_date.isoformat()))
+    if old_bundle_id and new_bundle_id:
+        print('Remapping profile application identifiers from {} to {}'.format(old_bundle_id, new_bundle_id))
 
     # Setup temporary keychain with the certificate
     keychain_name = setup_temp_keychain(p12_path, p12_password)
@@ -172,7 +203,9 @@ def generate_provisioning_profiles(source_path, destination_path, certs_path, re
                     certificate_data=certificate_data,
                     signing_identity=signing_identity,
                     keychain_name=keychain_name,
-                    expiration_date=expiration_date
+                    expiration_date=expiration_date,
+                    old_bundle_id=old_bundle_id,
+                    new_bundle_id=new_bundle_id,
                 )
         print('Done. Generated {} profiles.'.format(
             len([f for f in os.listdir(destination_path) if f.endswith('.mobileprovision')])
@@ -187,9 +220,12 @@ if __name__ == '__main__':
     parser.add_argument('--destination', required=True, help='Existing directory for generated profiles.')
     parser.add_argument('--certs', required=True, help='Directory containing SelfSigned.p12.')
     parser.add_argument('--renew-expiration-days', type=int, help='Set generated profile expiration to this many days from now.')
+    parser.add_argument('--old-bundle-id', help='Base bundle identifier in source profiles.')
+    parser.add_argument('--new-bundle-id', help='Base bundle identifier for generated profiles.')
     args = parser.parse_args()
 
     if args.renew_expiration_days is not None and args.renew_expiration_days <= 0:
         parser.error('--renew-expiration-days must be positive')
-
-    generate_provisioning_profiles(args.source, args.destination, args.certs, args.renew_expiration_days)
+    if bool(args.old_bundle_id) != bool(args.new_bundle_id):
+        parser.error('--old-bundle-id and --new-bundle-id must be supplied together')
+    generate_provisioning_profiles(args.source, args.destination, args.certs, args.renew_expiration_days, args.old_bundle_id, args.new_bundle_id)

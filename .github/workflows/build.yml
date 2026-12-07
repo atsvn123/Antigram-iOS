@@ -21,21 +21,6 @@ jobs:
           git config submodule.submodules/TgVoipWebrtc/tgcalls.url https://github.com/TelegramMessenger/tgcalls.git
           git submodule update --init --recursive --jobs 8
 
-      - name: Prepare Antigram API configuration
-        shell: bash
-        env:
-          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
-          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
-        run: |
-          set -euo pipefail
-          if [[ ! "$TELEGRAM_API_ID" =~ ^[0-9]+$ || ! "$TELEGRAM_API_HASH" =~ ^[0-9a-fA-F]{32}$ ]]; then
-            echo "TELEGRAM_API_ID or TELEGRAM_API_HASH is missing or malformed."
-            exit 1
-          fi
-          config_path="$RUNNER_TEMP/antigram-appstore-configuration.json"
-          CONFIG_PATH="$config_path" python3 -c 'import json, os; path="build-system/appstore-configuration.json"; config=json.load(open(path)); config["api_id"]=os.environ["TELEGRAM_API_ID"]; config["api_hash"]=os.environ["TELEGRAM_API_HASH"]; json.dump(config, open(os.environ["CONFIG_PATH"], "w"))'
-          echo "ANTIGRAM_CONFIGURATION_PATH=$config_path" >> "$GITHUB_ENV"
-
       - name: Select required Xcode
         shell: bash
         run: |
@@ -64,11 +49,14 @@ jobs:
           signing_dir="$RUNNER_TEMP/antigram-fake-codesigning"
           mkdir -p "$signing_dir/profiles"
           cp -R build-system/fake-codesigning/certs "$signing_dir/certs"
+          bundle_id=$(python3 -c 'import json; print(json.load(open("build-system/appstore-configuration.json"))["bundle_id"])')
           python3 build-system/Make/GenerateProfiles.py \
             --source build-system/fake-codesigning/profiles \
             --destination "$signing_dir/profiles" \
             --certs "$signing_dir/certs" \
-            --renew-expiration-days 1000
+            --renew-expiration-days 1000 \
+            --old-bundle-id ph.telegra.Telegraph \
+            --new-bundle-id "$bundle_id"
 
       - name: Import fake signing identity
         run: python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
@@ -81,7 +69,7 @@ jobs:
           python3 -u build-system/Make/Make.py \
             --bazelUserRoot=/private/var/tmp/_bazel_containerhost \
             build \
-            --configurationPath="$ANTIGRAM_CONFIGURATION_PATH" \
+            --configurationPath=build-system/appstore-configuration.json \
             --codesigningInformationPath="$RUNNER_TEMP/antigram-fake-codesigning" \
             --configuration=release_arm64 \
             --buildNumber="$build_number" \

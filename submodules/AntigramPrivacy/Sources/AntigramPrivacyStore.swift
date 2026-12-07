@@ -2,6 +2,7 @@ import Foundation
 import Security
 import CommonCrypto
 import PasscodeCore
+import BuildConfig
 
 public struct AntigramPrivacyState: Equatable {
     public var fakeNoAccountEnabled: Bool
@@ -223,12 +224,14 @@ public final class AntigramPrivacyStore {
     }
 
     private func query() -> [String: Any] {
-        return [
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: self.service,
             kSecAttrAccount as String: self.account,
             kSecAttrSynchronizable as String: false
         ]
+        query[kSecAttrAccessGroup as String] = BuildConfig.keychainAccessGroup(baseAppBundleId: "com.antigram.ios")
+        return query
     }
 
     private func readKeychain() throws -> Data? {

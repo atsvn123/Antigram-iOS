@@ -97,6 +97,10 @@ API_AVAILABLE(ios(10))
 
 @implementation BuildConfig
 
++ (NSString * _Nonnull)appGroupIdentifier {
+    return @(APP_CONFIG_APP_GROUP_ID);
+}
+
 + (NSString *)bundleId {
     NSDictionary *query = [NSDictionary dictionaryWithObjectsAndKeys:
         (__bridge NSString *)kSecClassGenericPassword, (__bridge NSString *)kSecClass,
@@ -221,10 +225,12 @@ API_AVAILABLE(ios(10))
 
 + (NSString * _Nullable)keychainAccessGroupForBaseAppBundleId:(NSString * _Nonnull)baseAppBundleId {
     NSString *bundleSeedId = [self bundleSeedId];
-    if (bundleSeedId.length == 0 || baseAppBundleId.length == 0) {
+    NSString *appGroupIdentifier = @(APP_CONFIG_APP_GROUP_ID);
+    NSString *keychainBundleId = [appGroupIdentifier hasPrefix:@"group."] ? [appGroupIdentifier substringFromIndex:6] : baseAppBundleId;
+    if (bundleSeedId.length == 0 || keychainBundleId.length == 0) {
         return nil;
     }
-    return [bundleSeedId stringByAppendingFormat:@".%@", baseAppBundleId];
+    return [bundleSeedId stringByAppendingFormat:@".%@", keychainBundleId];
 }
 
 + (NSData * _Nullable)applicationSecretTag:(bool)isCheckKey {

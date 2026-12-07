@@ -11,6 +11,7 @@ swift_library(
         "//submodules/AsyncDisplayKit:AsyncDisplayKit",
         "//submodules/Display:Display",
         "//submodules/PasscodeCore:PasscodeCore",
+        "//submodules/BuildConfig:BuildConfig",
     ],
     linkopts = [
         "-framework", "Security",

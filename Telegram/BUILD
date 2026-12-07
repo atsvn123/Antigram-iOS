@@ -54,6 +54,8 @@ load(
     "telegram_bazel_path",
     "telegram_use_xcode_managed_codesigning",
     "telegram_bundle_id",
+    "telegram_app_group_id",
+    "telegram_app_specific_url_scheme",
     "telegram_aps_environment",
     "telegram_team_id",
     "telegram_enable_icloud",
@@ -443,6 +445,7 @@ plist_fragment(
             <key>CFBundleURLSchemes</key>
             <array>
                 <string>tg</string>
+                <string>{telegram_app_specific_url_scheme}</string>
                 <string>tonsite</string>
                 <string>ton</string>
                 <string>tc</string>
@@ -450,7 +453,7 @@ plist_fragment(
         </dict>
     </array>
     """.format(
-        telegram_bundle_id = telegram_bundle_id,
+        telegram_app_specific_url_scheme = telegram_app_specific_url_scheme,
     )
 )
 
@@ -516,15 +519,14 @@ icloud_fragment = "" if not telegram_enable_icloud else """
 </array>
 <key>com.apple.developer.icloud-container-identifiers</key>
 <array>
-    <string>iCloud.{telegram_bundle_id}</string>
+    <string>iCloud.ph.telegra.Telegraph</string>
 </array>
 <key>com.apple.developer.ubiquity-kvstore-identifier</key>
-<string>{telegram_team_id}.{telegram_bundle_id}</string>
+<string>{telegram_team_id}.ph.telegra.Telegraph</string>
 <key>com.apple.developer.icloud-container-environment</key>
 <string>{telegram_icloud_environment}</string>
 """.format(
     telegram_team_id=telegram_team_id,
-    telegram_bundle_id=telegram_bundle_id,
     telegram_icloud_environment="Production" if telegram_aps_environment == "production" else "Development"
 )
 
@@ -552,13 +554,14 @@ aps_fragment = "" if telegram_aps_environment == "" else """
 app_groups_fragment = """
     <key>com.apple.security.application-groups</key>
     <array>
-        <string>group.{telegram_bundle_id}</string>
+        <string>{telegram_app_group_id}</string>
     </array>
     <key>application-identifier</key>
     <string>{telegram_team_id}.{telegram_bundle_id}</string>
 """.format(
     telegram_team_id=telegram_team_id,
-    telegram_bundle_id=telegram_bundle_id
+    telegram_bundle_id=telegram_bundle_id,
+    telegram_app_group_id=telegram_app_group_id
 )
 
 official_communication_notifications_fragment = """
@@ -1172,9 +1175,9 @@ plist_fragment(
     template = """
 <key>com.apple.security.application-groups</key>
 <array>
-    <string>group.{telegram_bundle_id}</string>
+    <string>{telegram_app_group_id}</string>
 </array>
-""".format(telegram_bundle_id = telegram_bundle_id),
+""".format(telegram_app_group_id = telegram_app_group_id),
 )
 
 ios_extension(

@@ -240,6 +240,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     private var antigramPrivacyWindow: UIWindow?
     private var antigramPrivacyUnlocked = false
     private var antigramPrivacySnapshotCover: UIView?
+    private var startupErrorMessage: String?
     private var applicationShortcutItemsForAccount: [UIApplicationShortcutItem] = []
     
     private let crashReportPromptDisposable = MetaDisposable()
@@ -344,7 +345,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         }
         
         let baseAppBundleId = Bundle.main.bundleIdentifier!
-        let appGroupName = "group.\(baseAppBundleId)"
+        let appGroupName = BuildConfig.appGroupIdentifier()
 
         let configuration = URLSessionConfiguration.background(withIdentifier: identifier)
         configuration.sharedContainerIdentifier = appGroupName
@@ -599,7 +600,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "unknown"
         
         let baseAppBundleId = Bundle.main.bundleIdentifier!
-        let appGroupName = "group.\(baseAppBundleId)"
+        let appGroupName = BuildConfig.appGroupIdentifier()
         try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService), privateAccessGroup: {
             BuildConfig.keychainAccessGroup(baseAppBundleId: baseAppBundleId)
         })
@@ -727,7 +728,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         )
         
         guard let appGroupUrl = maybeAppGroupUrl else {
-            self.mainWindow?.presentNative(UIAlertController(title: nil, message: "Error 2", preferredStyle: .alert))
+            self.startupErrorMessage = "Antigram could not open its shared app container. Check the App Groups entitlement and provisioning profile for this bundle ID."
+            self.presentStartupErrorIfNeeded()
             return true
         }
         
@@ -1946,6 +1948,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
 
         self.mainWindow?.updateDeviceMetrics()
         self.window?.makeKeyAndVisible()
+        self.presentStartupErrorIfNeeded()
         self.presentAntigramPrivacyGateIfNeeded()
 
         for context in connectionOptions.urlContexts {
@@ -1964,6 +1967,20 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         if let shortcutItem = connectionOptions.shortcutItem {
             self.handleShortcutItem(shortcutItem, completionHandler: { _ in })
         }
+    }
+
+    private func presentStartupErrorIfNeeded() {
+        guard let message = self.startupErrorMessage,
+              let window = self.window,
+              window.windowScene != nil,
+              let rootViewController = window.rootViewController,
+              rootViewController.presentedViewController == nil else {
+            return
+        }
+        self.startupErrorMessage = nil
+        let alert = UIAlertController(title: "Antigram could not start", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        rootViewController.present(alert, animated: true)
     }
     
     private var backgroundSessionSourceDataDisposables: [String: Disposable] = [:]
