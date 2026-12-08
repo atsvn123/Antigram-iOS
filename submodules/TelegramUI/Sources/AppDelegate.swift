@@ -344,7 +344,6 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             return existingSession
         }
         
-        let baseAppBundleId = Bundle.main.bundleIdentifier!
         let appGroupName = BuildConfig.appGroupIdentifier()
 
         let configuration = URLSessionConfiguration.background(withIdentifier: identifier)
