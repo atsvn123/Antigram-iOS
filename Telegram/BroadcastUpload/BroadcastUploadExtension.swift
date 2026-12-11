@@ -315,13 +315,6 @@ private final class EmbeddedBroadcastUploadImpl: BroadcastUploadImpl {
     }
 
     override public func broadcastStarted(withSetupInfo setupInfo: [String : NSObject]?) {
-        guard let appBundleIdentifier = Bundle.main.bundleIdentifier, let lastDotRange = appBundleIdentifier.range(of: ".", options: [.backwards]) else {
-            self.finishWithError()
-            return
-        }
-
-        let baseAppBundleId = String(appBundleIdentifier[..<lastDotRange.lowerBound])
-
         let appGroupName = BuildConfig.appGroupIdentifier()
         let maybeAppGroupUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)
 
