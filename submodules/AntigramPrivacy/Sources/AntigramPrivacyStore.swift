@@ -2,7 +2,6 @@ import Foundation
 import Security
 import CommonCrypto
 import PasscodeCore
-import BuildConfig
 
 public struct AntigramPrivacyState: Equatable {
     public var fakeNoAccountEnabled: Bool
@@ -10,17 +9,19 @@ public struct AntigramPrivacyState: Equatable {
     public var hasUnlockCode: Bool
     public var usesAppPasscode: Bool
     public var decoyAccountNames: [String]
+    public var storageAvailable: Bool
 
     public var isEnabled: Bool {
         return self.fakeNoAccountEnabled || self.hasDuressPin || self.hasUnlockCode || self.usesAppPasscode
     }
 
-    public init(fakeNoAccountEnabled: Bool = false, hasDuressPin: Bool = false, hasUnlockCode: Bool = false, usesAppPasscode: Bool = false, decoyAccountNames: [String] = []) {
+    public init(fakeNoAccountEnabled: Bool = false, hasDuressPin: Bool = false, hasUnlockCode: Bool = false, usesAppPasscode: Bool = false, decoyAccountNames: [String] = [], storageAvailable: Bool = true) {
         self.fakeNoAccountEnabled = fakeNoAccountEnabled
         self.hasDuressPin = hasDuressPin
         self.hasUnlockCode = hasUnlockCode
         self.usesAppPasscode = usesAppPasscode
         self.decoyAccountNames = decoyAccountNames
+        self.storageAvailable = storageAvailable
     }
 }
 
@@ -86,7 +87,7 @@ public final class AntigramPrivacyStore {
         self.lock.lock()
         defer { self.lock.unlock() }
         guard let value = try? self.load() else {
-            return AntigramPrivacyState(fakeNoAccountEnabled: true)
+            return AntigramPrivacyState(storageAvailable: false)
         }
         return AntigramPrivacyState(
             fakeNoAccountEnabled: value.fakeNoAccountEnabled,
@@ -224,14 +225,12 @@ public final class AntigramPrivacyStore {
     }
 
     private func query() -> [String: Any] {
-        var query: [String: Any] = [
+        return [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: self.service,
             kSecAttrAccount as String: self.account,
             kSecAttrSynchronizable as String: false
         ]
-        query[kSecAttrAccessGroup as String] = BuildConfig.keychainAccessGroup(baseAppBundleId: "com.antigram.ios")
-        return query
     }
 
     private func readKeychain() throws -> Data? {

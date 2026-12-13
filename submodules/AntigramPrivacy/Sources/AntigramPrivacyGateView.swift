@@ -3,7 +3,7 @@ import UIKit
 public final class AntigramPrivacyGateView: UIView {
     public var unlocked: ((AntigramPrivacyUnlockResult) -> Void)?
 
-    private let phoneField = UITextField()
+    private let codeField = UITextField()
     private let errorLabel = UILabel()
     private let inputStack = UIStackView()
     private var decoyView: UIView?
@@ -15,23 +15,25 @@ public final class AntigramPrivacyGateView: UIView {
         self.accessibilityIdentifier = "AntigramPrivacyGate"
 
         let title = UILabel()
-        title.text = "Your Phone"
+        title.text = "Unlock Antigram"
         title.font = .systemFont(ofSize: 32.0, weight: .bold)
         title.textAlignment = .center
 
         let subtitle = UILabel()
-        subtitle.text = "Please confirm your country code and enter your phone number."
+        subtitle.text = "Enter your local unlock code to continue. Telegram sign-in comes next."
         subtitle.textColor = .secondaryLabel
         subtitle.numberOfLines = 0
         subtitle.textAlignment = .center
 
-        self.phoneField.placeholder = "Phone number"
-        self.phoneField.borderStyle = .roundedRect
-        self.phoneField.keyboardType = .asciiCapable
-        self.phoneField.returnKeyType = .done
-        self.phoneField.textContentType = .telephoneNumber
-        self.phoneField.accessibilityIdentifier = "AntigramPrivacyPhoneField"
-        self.phoneField.delegate = self
+        self.codeField.placeholder = "Unlock code"
+        self.codeField.borderStyle = .roundedRect
+        self.codeField.keyboardType = .asciiCapable
+        self.codeField.returnKeyType = .done
+        self.codeField.isSecureTextEntry = true
+        self.codeField.autocorrectionType = .no
+        self.codeField.autocapitalizationType = .none
+        self.codeField.accessibilityIdentifier = "AntigramPrivacyUnlockCodeField"
+        self.codeField.delegate = self
 
         let continueButton = UIButton(type: .system)
         continueButton.setTitle("Continue", for: .normal)
@@ -45,7 +47,7 @@ public final class AntigramPrivacyGateView: UIView {
         self.errorLabel.numberOfLines = 0
 
         let stack = self.inputStack
-        for view in [title, subtitle, self.phoneField, continueButton, self.errorLabel] {
+        for view in [title, subtitle, self.codeField, continueButton, self.errorLabel] {
             stack.addArrangedSubview(view)
         }
         stack.axis = .vertical
@@ -57,7 +59,7 @@ public final class AntigramPrivacyGateView: UIView {
             stack.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: 28.0),
             stack.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -28.0),
             stack.centerYAnchor.constraint(equalTo: self.centerYAnchor),
-            self.phoneField.heightAnchor.constraint(equalToConstant: 48.0)
+            self.codeField.heightAnchor.constraint(equalToConstant: 48.0)
         ])
         _ = state
     }
@@ -67,17 +69,17 @@ public final class AntigramPrivacyGateView: UIView {
     }
 
     public func clearInput() {
-        self.phoneField.text = ""
-        self.phoneField.resignFirstResponder()
+        self.codeField.text = ""
+        self.codeField.resignFirstResponder()
     }
 
     public func focusInput() {
         guard !self.inputStack.isHidden else { return }
-        self.phoneField.becomeFirstResponder()
+        self.codeField.becomeFirstResponder()
     }
 
     public func showDecoy() {
-        self.phoneField.resignFirstResponder()
+        self.codeField.resignFirstResponder()
         self.inputStack.isHidden = true
         let decoy = UIView()
         decoy.backgroundColor = .systemGroupedBackground
@@ -108,19 +110,19 @@ public final class AntigramPrivacyGateView: UIView {
     }
 
     @objc private func continuePressed() {
-        let code = self.phoneField.text ?? ""
+        let code = self.codeField.text ?? ""
         switch AntigramPrivacyStore.shared.verify(code) {
         case .real:
             self.unlocked?(.real)
         case .decoy:
-            self.phoneField.text = ""
+            self.codeField.text = ""
             self.errorLabel.text = ""
             self.showDecoy()
             self.unlocked?(.decoy)
         case .rejected:
-            self.errorLabel.text = "Invalid phone number, please try again."
-            self.phoneField.text = ""
-            self.phoneField.becomeFirstResponder()
+            self.errorLabel.text = "Incorrect unlock code. Please try again."
+            self.codeField.text = ""
+            self.codeField.becomeFirstResponder()
         }
     }
 }

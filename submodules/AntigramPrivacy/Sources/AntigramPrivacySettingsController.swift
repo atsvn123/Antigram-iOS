@@ -28,6 +28,10 @@ public final class AntigramPrivacySettingsController: ViewController {
         self.displayNodeDidLoad()
 
         let state = AntigramPrivacyStore.shared.state()
+        if !state.storageAvailable {
+            self.statusLabel.text = "Privacy settings are unavailable. Telegram sign-in is still available; check this device's Keychain access before enabling privacy protection."
+            self.statusLabel.textColor = .systemRed
+        }
         self.fakeNoAccountSwitch.isOn = state.fakeNoAccountEnabled
         self.duressPinField.placeholder = state.hasDuressPin ? "New Duress PIN (optional)" : "Duress PIN"
         self.unlockCodeField.placeholder = state.hasUnlockCode ? "New unlock code (optional)" : "Unlock code"
