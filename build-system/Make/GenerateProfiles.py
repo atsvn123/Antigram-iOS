@@ -135,6 +135,13 @@ def process_provisioning_profile(source, destination, certificate_data, signing_
             entitlements['application-identifier'] = remap_application_identifier(
                 entitlements.get('application-identifier'), old_bundle_id, new_bundle_id
             )
+            old_app_group_id = 'group.' + old_bundle_id
+            new_app_group_id = 'group.' + new_bundle_id
+            app_group_ids = entitlements.get('com.apple.security.application-groups', [])
+            entitlements['com.apple.security.application-groups'] = [
+                new_app_group_id if app_group_id == old_app_group_id else app_group_id
+                for app_group_id in app_group_ids
+            ]
 
         file.write(plistlib.dumps(profile, fmt=plistlib.FMT_XML).decode('utf-8'))
 
